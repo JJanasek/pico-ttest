@@ -87,6 +87,28 @@ python tvla_capture.py -n 3000 -c ed -m message   # collect (flashes firmware un
 python trs_info.py traces/*.trs                    # inspect what was recorded
 ```
 
+## Examples
+
+**PicoScope 6404D** — fixed-vs-random message TVLA, full 50 ms window at 1.25 GS/s (here a 2-trace
+smoke test; raise `-n`/`--traces-per-file` for a real run):
+
+```sh
+python tvla_capture.py --scope pico --pico-series 6000 --trigger-source B \
+    --trigger-level 0.2 --trigger-range 0.5 \
+    --sample-rate 1.25e9 --samples 62.5e6 --pre-trigger 2% \
+    -n 2 --traces-per-file 5 \
+    --probe "x1 passive on shunt" --note "trigger on B via x10 probe; shunt 25 or 50 ohm, unverified"
+```
+
+**ChipWhisperer-Husky** — a short full-bandwidth window (131,070 samples = Husky's non-stream
+buffer) at 100 MS/s, skipping 13.5 ms past the trigger onto the signature:
+
+```sh
+python tvla_capture.py -n 15000 -c ed -m message \
+    --no-stream --sample-rate 100e6 --samples 131070 \
+    --skip-ms 13.5 --tiles 1 --gain-db 28 --traces-per-file 1000
+```
+
 ## Wiring
 
 ### Husky (default)

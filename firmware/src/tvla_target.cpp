@@ -35,19 +35,21 @@
 // Platform's pin number where TROPIC01's SPI Chip Select pin is connected.
 #define TROPIC01_CS_PIN 5
 #if LT_USE_INT_PIN
-// Platform's pin number where TROPIC01's interrupt pin is connected.
-#define TROPIC01_INT_PIN 4
+// Platform's pin number where TROPIC01's interrupt pin is connected. GPIO32 on the custom PCB
+// (TROPIC01's GPO is wired there, not GPIO4) - with LT_USE_INT_PIN on and the wrong pin here the
+// library waits forever for an interrupt that never arrives.
+#define TROPIC01_INT_PIN 32
 #endif
 
 // GPIO raised for the duration of the traced sign call; wire it to the scope trigger input:
 // ChipWhisperer-Husky TIO4 (20-pin header pin 16), or a PicoScope channel. Overridable from
-// platformio.ini build_flags.
+// platformio.ini build_flags. GPIO22 on the custom PCB (J10's CSN row carries it out) - GPIO4
+// isn't wired to anything there, so a software trigger on it never reaches the outside world.
 #ifndef TVLA_TRIGGER_PIN
-#define TVLA_TRIGGER_PIN 4
+#define TVLA_TRIGGER_PIN 22
 #endif
 
-// GPIO4 is only free because LT_USE_INT_PIN is off in this project; with it on, that pin is
-// TROPIC01's interrupt input. Fail the build rather than let the two drive the same line.
+// Fail the build rather than let the trigger and TROPIC01's interrupt input drive the same line.
 #if LT_USE_INT_PIN && (TVLA_TRIGGER_PIN == TROPIC01_INT_PIN)
 #error "TVLA_TRIGGER_PIN collides with TROPIC01_INT_PIN - pick a different trigger GPIO"
 #endif

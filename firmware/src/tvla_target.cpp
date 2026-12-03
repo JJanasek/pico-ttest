@@ -477,10 +477,39 @@ static void handleErase(void)
 }
 // ----------------------------------------------------------------------------------------
 
+#ifdef TROPIC01_PWR_PIN
+// Switches TROPIC01's supply off and on again through the board's target-power enable. Alarm mode
+// lasts until the chip loses power, and an ESP32 reset alone does not do that, so every boot
+// starts the chip from a clean power-up. The SPI lines are held low while the supply is off so the
+// chip is not kept alive through its input protection diodes.
+static void powerCycleTarget(void)
+{
+    pinMode(TROPIC01_CS_PIN, OUTPUT);
+    digitalWrite(TROPIC01_CS_PIN, LOW);
+    pinMode(SCK, OUTPUT);
+    digitalWrite(SCK, LOW);
+    pinMode(MOSI, OUTPUT);
+    digitalWrite(MOSI, LOW);
+    pinMode(MISO, INPUT);
+
+    pinMode(TROPIC01_PWR_PIN, OUTPUT);
+    digitalWrite(TROPIC01_PWR_PIN, LOW);
+    delay(500);
+    digitalWrite(TROPIC01_PWR_PIN, HIGH);
+    delay(5);
+    digitalWrite(TROPIC01_CS_PIN, HIGH);
+    delay(250);  // supply ramp + chip start-up
+}
+#endif
+
 void setup()
 {
     pinMode(TVLA_TRIGGER_PIN, OUTPUT);
     digitalWrite(TVLA_TRIGGER_PIN, LOW);
+
+#ifdef TROPIC01_PWR_PIN
+    powerCycleTarget();
+#endif
 
     SPI.begin();
     // TROPIC01 leaves SDO high-Z outside CHIP_STATUS and responses, and its datasheet (7.3, fig. 24)
@@ -494,6 +523,10 @@ void setup()
     Serial.println("# TROPIC01 TVLA capture target");
     Serial.print("# trigger pin: ");
     Serial.println(TVLA_TRIGGER_PIN);
+#ifdef TROPIC01_PWR_PIN
+    Serial.print("# target power-cycled via GPIO");
+    Serial.println(TROPIC01_PWR_PIN);
+#endif
 
     const psa_status_t psaStatus = psa_crypto_init();
     if (psaStatus != PSA_SUCCESS) {

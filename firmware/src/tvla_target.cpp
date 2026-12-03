@@ -176,26 +176,28 @@ static uint8_t rawChipStatus(const gpio_pull_mode_t pull)
 }
 
 // Printed when begin() fails. libtropic reports LT_L1_CHIP_ALARM_MODE whenever bit 1 of the first
-// MISO byte is set, so a MISO line that merely reads high (chip unpowered, open solder joint) is
-// indistinguishable from a real alarm in its return code. Reading the byte once with a weak
-// pull-up and once with a pull-down tells them apart: a chip that drives SDO gives the same value
-// both times, an undriven line follows the pull.
+// MISO byte is set, so a MISO line that merely reads high looks like an alarm in its return code.
+// Reading the byte once with a weak pull-up and once with a pull-down shows whether the chip
+// drives SDO at all: a driven line gives the same value both times, an undriven one follows the
+// pull. Undriven does not rule an alarm out - the datasheet (6.5) says a chip in Alarm mode
+// transmits CHIP_STATUS only "if configured" - so it narrows the fault to supply, joints or alarm.
 static void printBusDiagnosis(void)
 {
     pinMode(TROPIC01_CS_PIN, OUTPUT);
     digitalWrite(TROPIC01_CS_PIN, HIGH);
     const uint8_t up = rawChipStatus(GPIO_PULLUP_ONLY);
     const uint8_t down = rawChipStatus(GPIO_PULLDOWN_ONLY);
-    gpio_set_pull_mode((gpio_num_t)MISO, GPIO_FLOATING);
+    gpio_set_pull_mode((gpio_num_t)MISO, GPIO_PULLUP_ONLY);
 
     Serial.print("# diag: raw CHIP_STATUS with MISO pull-up=0x");
     Serial.print(up, HEX);
     Serial.print(", pull-down=0x");
     Serial.println(down, HEX);
     if (up != down) {
-        Serial.println("# diag: MISO follows the pull -> TROPIC01 is NOT driving SDO: chip unpowered "
-                       "(SW1 all off / J6 open / no VCC_T) or open joint on SDO, CSN or R8. "
-                       "Not a real alarm.");
+        Serial.println("# diag: MISO follows the pull -> TROPIC01 is not driving SDO during CHIP_STATUS. "
+                       "Either the chip has no supply / an open joint (SW1 all off, J6 open, SDO, CSN, "
+                       "R7, R8), or it is in Alarm mode and stays silent. Measure VCC_T at TP1: "
+                       "0 V = no supply; about 3.3 V = alarm or a bad joint.");
     }
     else if (up == 0xFF) {
         Serial.println("# diag: MISO is driven high constantly -> short to 3V3 or a chip that is not "
@@ -481,6 +483,10 @@ void setup()
     digitalWrite(TVLA_TRIGGER_PIN, LOW);
 
     SPI.begin();
+    // TROPIC01 leaves SDO high-Z outside CHIP_STATUS and responses, and its datasheet (7.3, fig. 24)
+    // asks for a pull resistor on it. The Arduino shield has one; a bare-SE board may not, so use
+    // the ESP32's internal pull-up.
+    gpio_set_pull_mode((gpio_num_t)MISO, GPIO_PULLUP_ONLY);
 
     Serial.begin(TVLA_SERIAL_BAUD);
     while (!Serial);  // Wait for serial port to connect.

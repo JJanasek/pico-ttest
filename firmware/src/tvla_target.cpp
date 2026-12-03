@@ -24,6 +24,7 @@
 
 #include <Arduino.h>
 #include <SPI.h>
+#include "driver/gpio.h"  // gpio_set_pull_mode(), for the MISO check in printBusDiagnosis()
 
 #include <LibtropicArduino.h>
 // MbedTLS's PSA Crypto library. libtropic's mbedtls_v4 CAL calls into PSA but does not initialize
@@ -158,6 +159,64 @@ static void replyError(const char msg[], const lt_ret_t ret)
     Serial.print(" (");
     Serial.print(lt_ret_verbose(ret));
     Serial.println(")");
+}
+
+// Reads TROPIC01's raw CHIP_STATUS byte with the given pull on MISO, bypassing libtropic.
+static uint8_t rawChipStatus(const gpio_pull_mode_t pull)
+{
+    gpio_set_pull_mode((gpio_num_t)MISO, pull);
+    delay(2);
+    SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE0));
+    digitalWrite(TROPIC01_CS_PIN, LOW);
+    const uint8_t status = SPI.transfer(0xAA);  // Get_Response request ID; reply byte 0 = CHIP_STATUS
+    digitalWrite(TROPIC01_CS_PIN, HIGH);
+    SPI.endTransaction();
+    delay(2);
+    return status;
+}
+
+// Printed when begin() fails. libtropic reports LT_L1_CHIP_ALARM_MODE whenever bit 1 of the first
+// MISO byte is set, so a MISO line that merely reads high (chip unpowered, open solder joint) is
+// indistinguishable from a real alarm in its return code. Reading the byte once with a weak
+// pull-up and once with a pull-down tells them apart: a chip that drives SDO gives the same value
+// both times, an undriven line follows the pull.
+static void printBusDiagnosis(void)
+{
+    pinMode(TROPIC01_CS_PIN, OUTPUT);
+    digitalWrite(TROPIC01_CS_PIN, HIGH);
+    const uint8_t up = rawChipStatus(GPIO_PULLUP_ONLY);
+    const uint8_t down = rawChipStatus(GPIO_PULLDOWN_ONLY);
+    gpio_set_pull_mode((gpio_num_t)MISO, GPIO_FLOATING);
+
+    Serial.print("# diag: raw CHIP_STATUS with MISO pull-up=0x");
+    Serial.print(up, HEX);
+    Serial.print(", pull-down=0x");
+    Serial.println(down, HEX);
+    if (up != down) {
+        Serial.println("# diag: MISO follows the pull -> TROPIC01 is NOT driving SDO: chip unpowered "
+                       "(SW1 all off / J6 open / no VCC_T) or open joint on SDO, CSN or R8. "
+                       "Not a real alarm.");
+    }
+    else if (up == 0xFF) {
+        Serial.println("# diag: MISO is driven high constantly -> short to 3V3 or a chip that is not "
+                       "answering; not a valid CHIP_STATUS.");
+    }
+    else if (up == 0x00) {
+        Serial.println("# diag: MISO is driven low constantly -> chip powered but not responding "
+                       "(SCK/SDI/CSN not reaching it?).");
+    }
+    else {
+        Serial.print("# diag: the chip answers. READY=");
+        Serial.print(up & 0x01 ? 1 : 0);
+        Serial.print(" ALARM=");
+        Serial.print(up & 0x02 ? 1 : 0);
+        Serial.print(" STARTUP=");
+        Serial.println(up & 0x04 ? 1 : 0);
+        if (up & 0x02) {
+            Serial.println("# diag: genuine Alarm mode - the supply is the suspect (shunt too large, "
+                           "no C4/C5 decoupling); power-cycle VCC_T to clear it.");
+        }
+    }
 }
 
 static void replyHex(const char prefix[], const uint8_t data[], const size_t len)
@@ -439,6 +498,7 @@ void setup()
 
     lt_ret_t ret = tropic01.begin();
     if (ret != LT_OK) {
+        printBusDiagnosis();  // '#' lines first: the host stops reading at the -ERR line
         replyError("Tropic01.begin() failed", ret);
         while (true);
     }

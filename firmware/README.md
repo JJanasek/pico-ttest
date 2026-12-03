@@ -61,10 +61,11 @@ scope channel. Full wiring and the capture workflow are in [`../README.md`](../R
 SPI wiring and power. `CMakeCache.txt directory is different` (after moving the clone) →
 `find firmware/.pio/libdeps -maxdepth 3 -type d \( -name libtropic_build -o -name hal_cal_vars_build \) -exec rm -rf {} +`.
 `fatal error: sdkconfig.h: No such file or directory` (while building `libtropic.c`) → an
-arduino-esp32 **3.x** platform leaked in; libtropic-arduino's standalone libtropic sub-build only
-works on the **2.x** layout. `platformio.ini` already pins `espressif32@6.9.0` (arduino-esp32
-2.0.17) for this reason — `git pull`, then `rm -rf firmware/.pio` and rebuild so the stale 3.x deps
-are discarded.
+arduino-esp32 **3.x** platform leaked in (the pioarduino fork, which fresh installs often get as a
+bare `espressif32`); libtropic-arduino's standalone libtropic sub-build only works on the **2.x**
+layout. `platformio.ini` already pins `platformio/espressif32@7.0.1` (arduino-esp32 2.0.17) with the
+`platformio/` owner prefix to force the official 2.x platform for this reason — `git pull`, then
+`rm -rf firmware/.pio` and rebuild so the stale 3.x deps are discarded.
 
 ## Serial protocol
 

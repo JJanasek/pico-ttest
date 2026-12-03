@@ -59,8 +59,18 @@
 
 // Pairing Key macros for establishing a Secure Channel Session with TROPIC01.
 // Using the default Pairing Key slot 0 of Production TROPIC01 chips.
+// Which default pairing-key set the secure-channel handshake uses. Production TROPIC01 chips (the
+// Arduino shield) pair with the slot-0 production keys; an engineering-sample SE ships a different
+// default key, and secureSessionStart() fails with the production keys against it. Build with
+// -DTROPIC01_ENG_SAMPLE (PlatformIO env esp32dev_tvla_eng) for an eng-sample chip. Default stays
+// production so the existing shield workflow is unchanged.
+#ifdef TROPIC01_ENG_SAMPLE
+#define PAIRING_KEY_PRIV lt_sh0priv_eng_sample
+#define PAIRING_KEY_PUB lt_sh0pub_eng_sample
+#else
 #define PAIRING_KEY_PRIV lt_sh0priv_prod0
 #define PAIRING_KEY_PUB lt_sh0pub_prod0
+#endif
 #define PAIRING_KEY_SLOT TR01_PAIRING_KEY_SLOT_INDEX_0
 
 // One slot per curve, so switching curves does not require re-provisioning the other one.
@@ -452,7 +462,11 @@ void loop()
             Serial.println("+PONG");
             break;
         case 'v':
+#ifdef TROPIC01_ENG_SAMPLE
+            Serial.println("+VERSION tvla-target eng-sample 3");
+#else
             Serial.println("+VERSION tvla-target 3");
+#endif
             break;
         case 'g':
             handleKeyGenerate();

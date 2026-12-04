@@ -100,6 +100,27 @@ python tvla_capture.py --scope pico --pico-series 6000 --trigger-source B \
     --probe "x1 passive on shunt" --note "trigger on B via x10 probe; shunt 25 or 50 ohm, unverified"
 ```
 
+**PicoScope 6404D on the custom TVLA board** (rev H, production TROPIC01) — the same campaign, with
+the board's own outputs: `J1 MEAS_LO` → channel A, `J2 TRIG` (or TP4) → channel B, a jumper on
+`J10` in the `IO22` row, and only SW1 switch 1 (10R) on. The trigger is 3.3 V into the scope's
+1 MΩ input, hence the 1.5 V level. Not yet run on this board; start with the 2-trace smoke test:
+
+```sh
+python tvla_capture.py --scope pico --pico-series 6000 \
+    --env esp32dev_tvla_pcb_prod --project-dir firmware \
+    --trigger-source B --trigger-level 1.5 --trigger-range 5 \
+    --sample-rate 1.25e9 --samples 62.5e6 --pre-trigger 2% \
+    -n 2 --traces-per-file 5 --sign-delay 200 \
+    --shunt-ohm 10 --supply-v 3.36 --probe "J1 MEAS_LO direct, AC" \
+    --note "custom TVLA board rev H, trigger J10=IO22 via J2, C4/C5 not fitted"
+```
+
+For a 3000 Series scope drop `--pico-series 6000` and use `--sample-rate 500e6` (channel trigger)
+or `--trigger-source ext --sample-rate 1e9` on a D model. With the J10 jumper in the `CSN` row the
+capture starts when the command frame ends instead of before it is sent; the command is the same.
+To only pulse the trigger while setting a scope up by hand:
+`python sign_loop.py --env esp32dev_tvla_pcb_prod --project-dir firmware`.
+
 **ChipWhisperer-Husky** — a short full-bandwidth window (131,070 samples = Husky's non-stream
 buffer) at 100 MS/s, skipping 13.5 ms past the trigger onto the signature:
 
